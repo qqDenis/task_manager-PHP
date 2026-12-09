@@ -14,7 +14,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($description)) {$errors[] = "Опис є обов'язковим для заповнення!";
     }
 
-    // Валідація розширення та розміру файлу
     if (isset($_FILES['avatar']) &&$_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
         $fileName =$_FILES['avatar']['name'];
         $fileSize =$_FILES['avatar']['size'];
@@ -28,7 +27,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_FILES['avatar']) && $_FILES['avatar']['error'] !== UPLOAD_ERR_NO_FILE) {$errors[] = "Помилка під час завантаження файлу.";
     }
 
-    // Збереження файлу у папку uploads
     if (empty($errors) && isset($_FILES['avatar']) &&$_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
         if (!is_dir('uploads')) {
             mkdir('uploads', 0777, true);
