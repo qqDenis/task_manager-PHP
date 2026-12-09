@@ -5,12 +5,14 @@ $description = '';
 $priority = 'Medium';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Крок 1. Санація (очищення) даних
+    echo "<pre>";
+    var_dump($_FILES);
+    echo "</pre>";
+
     $title = htmlspecialchars(trim($_POST['title'] ?? ''));
     $description = htmlspecialchars(trim($_POST['description'] ?? ''));
     $priority = htmlspecialchars(trim($_POST['priority'] ?? 'Medium'));
 
-    // Крок 2. Перевірка на порожнечу
     if (empty($title)) {
         $errors[] = "Назва є обов'язковою для заповнення!";
     }
@@ -19,9 +21,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Опис є обов'язковим для заповнення!";
     }
 
-    // Якщо помилок немає — форма пройшла валідацію
+    if (isset($_FILES['avatar']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
+        $fileTmpPath = $_FILES['avatar']['tmp_name'];
+        $fileName = $_FILES['avatar']['name'];
+        $fileSize = $_FILES['avatar']['size'];
+
+        $maxSize = 2 * 1024 * 1024;
+        if ($fileSize > $maxSize) {
+            $errors[] = "Файл завеликий! Максимальний розмір — 2 МБ.";
+        }
+
+        // Перевірка розширення (jpg або png)
+        $fileExtension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        $allowedExtensions = ['jpg', 'jpeg', 'png'];
+        if (!in_array($fileExtension, $allowedExtensions)) {
+            $errors[] = "Неприпустимий формат файлу! Дозволено лише JPG та PNG.";
+        }
+    } elseif (isset($_FILES['avatar']) && $_FILES['avatar']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $errors[] = "Помилка під час завантаження файлу.";
+    }
+
     if (empty($errors)) {
-        echo "<div style='color: green; margin-bottom: 15px;'><strong>Успіх!</strong> Дані пройшли перевірку та готові до збереження.</div>";
+        if (isset($_FILES['avatar']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
+            if (!is_dir('uploads')) {
+                mkdir('uploads', 0777, true);
+            }
+
+            $destination = 'uploads/' . basename($_FILES['avatar']['name']);
+            if (move_uploaded_file($_FILES['avatar']['tmp_name'], $destination)) {
+                echo "<div style='color: green; margin-bottom: 15px;'><strong>Успіх!</strong> Завдання створено, а файл збережено у папку <code>uploads/</code>.</div>";
+            } else {
+                $errors[] = "Не вдалося перемістити файл у папку uploads.";
+            }
+        } else {
+            echo "<div style='color: green; margin-bottom: 15px;'><strong>Успіх!</strong> Завдання створено (без вкладеного файлу).</div>";
+        }
     }
 }
 ?>
@@ -68,7 +102,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <p><a href="index.php">Повернутись до списку</a></p>
     </header>
     <main>
-        <!-- Крок 3. Виведення помилок над формою -->
         <?php if (!empty($errors)): ?>
             <div class="alert alert-danger">
                 <?php foreach ($errors as $error): ?>
@@ -77,8 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
         <?php endif; ?>
 
-        <!-- Крок 4. Збереження введених даних (Sticky Forms) -->
-        <form action="create.php" method="POST">
+        <form action="create.php" method="POST" enctype="multipart/form-data">
             <div class="form-group">
                 <label for="title">Назва завдання:</label>
                 <input type="text" id="title" name="title" value="<?= $title ?>">
@@ -96,6 +128,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <option value="Medium" <?= $priority === 'Medium' ? 'selected' : '' ?>>Medium</option>
                     <option value="High" <?= $priority === 'High' ? 'selected' : '' ?>>High</option>
                 </select>
+            </div>
+
+            <div class="form-group">
+                <label for="avatar">Зображення / Аватар (JPG або PNG, до 2 МБ):</label>
+                <input type="file" id="avatar" name="avatar" accept="image/png, image/jpeg">
             </div>
 
             <button type="submit">Зберегти</button>

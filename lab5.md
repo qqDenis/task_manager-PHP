@@ -26,7 +26,7 @@ $tasks = [
         [
             'id' => 5,
             'title' => 'Прочитати документацію про масиви в PHP',
-            'priority' => 'Medium',
+            'priority' => 'Medium',```
             'is_completed' => false
         ],
     ];
