@@ -1,0 +1,14 @@
+[
+    {
+        "id": 1,
+        "title": "Поспать",
+        "isCompleted": false,
+        "deadline": "2026-12-21"
+    },
+    {
+        "id": 2,
+        "title": "Погулять",
+        "isCompleted": true,
+        "deadline": "2026-12-09"
+    }
+]
