@@ -96,6 +96,7 @@
         <h1><?= $appName ?></h1>
     </header>
     <main>
+        <p><a href="create.php">Додати нове завдання</a></p>
         <ul>
             <?php foreach ($tasks as $task): ?>
                 <li class="<?= $task['is_completed'] ? 'task-done' : 'task-pending' ?>">
