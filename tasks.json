@@ -1,14 +1,10 @@
 [
     {
         "id": 1,
-        "title": "Поспать",
-        "isCompleted": false,
-        "deadline": "2026-12-21"
-    },
-    {
-        "id": 2,
-        "title": "Погулять",
+        "title": "Здати лабораторну роботу №11",
         "isCompleted": true,
-        "deadline": "2026-12-09"
+        "deadline": "2027-12-22",
+        "createdAt": "2026-12-11 22:55:59",
+        "updatedAt": "2026-12-11 22:56:43"
     }
 ]

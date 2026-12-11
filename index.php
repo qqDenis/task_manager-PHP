@@ -3,7 +3,9 @@ declare(strict_types=1);
 session_start();
 
 require_once __DIR__ . '/Task.php';
+require_once __DIR__ . '/TaskStorageInterface.php';
 require_once __DIR__ . '/TaskRepository.php';
+require_once __DIR__ . '/Exceptions.php';
 
 if (!isset($_SESSION['is_logged_in']) || $_SESSION['is_logged_in'] !== true) {
     header('Location: login.php');
@@ -12,27 +14,50 @@ if (!isset($_SESSION['is_logged_in']) || $_SESSION['is_logged_in'] !== true) {
 
 $repo = new TaskRepository(__DIR__ . '/tasks.json');
 
+$formErrors = [];
+$feedbackMessage = $_SESSION['feedback'] ?? null;
+unset($_SESSION['feedback']);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
-    if ($action === 'add') {
-        $title    = trim($_POST['title'] ?? '');
-        $deadline = trim($_POST['deadline'] ?? '') ?: null;
-        if (!empty($title)) {
+    try {
+        if ($action === 'add') {
+            $title    = $_POST['title'] ?? '';
+            $deadline = trim($_POST['deadline'] ?? '') ?: null;
+
             $repo->add($title, $deadline);
+            $_SESSION['feedback'] = 'Завдання успішно додано!';
+            header('Location: index.php');
+            exit;
         }
-    }
 
-    if ($action === 'complete') {
-        $repo->complete((int) ($_POST['id'] ?? 0));
-    }
+        if ($action === 'complete') {
+            $id = (int) ($_POST['id'] ?? 0);
+            $repo->complete($id);
+            $_SESSION['feedback'] = 'Статус завдання оновлено!';
+            header('Location: index.php');
+            exit;
+        }
 
-    if ($action === 'delete') {
-        $repo->delete((int) ($_POST['id'] ?? 0));
+        if ($action === 'delete') {
+            $id = (int) ($_POST['id'] ?? 0);
+            $repo->delete($id);
+            $_SESSION['feedback'] = 'Завдання видалено!';
+            header('Location: index.php');
+            exit;
+        }
+    } catch (ValidationException $e) {
+        $formErrors = $e->getErrors();
+    } catch (TaskNotFoundException $e) {
+        $formErrors = [$e->getMessage()];
+    } catch (TaskManagerException $e) {
+        $formErrors = ['Помилка програми: ' . $e->getMessage()];
+    } catch (Throwable $e) {
+        $formErrors = ['Критичний збій обробки запиту. Зверніться до техпідтримки.'];
+    } finally {
+        error_log(sprintf('[TaskManager] action=%s, errors=%d', $action, count($formErrors)));
     }
-
-    header('Location: index.php');
-    exit;
 }
 
 $tasks = $repo->findAll();
@@ -42,75 +67,108 @@ $tasks = $repo->findAll();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Task Manager (OOP)</title>
+    <title>Менеджер завдань (ООП: Інтерфейси та Винятки)</title>
     <style>
-        body { font-family: sans-serif; margin: 20px; max-width: 700px; }
-        .stats { background: #f4f4f4; padding: 10px; margin: 15px 0; border-radius: 5px; font-weight: bold; }
-        .add-form { margin-bottom: 20px; display: flex; gap: 10px; }
-        .add-form input[type="text"] { flex: 1; padding: 6px; }
-        .task-list { list-style: none; padding: 0; }
-        .task-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #ddd; }
-        .status-done { color: green; font-weight: bold; }
-        .status-overdue { color: red; font-weight: bold; }
-        .status-progress { color: #d97706; font-weight: bold; }
-        .actions form { display: inline; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; color: #222; }
+        .stats { margin-bottom: 20px; padding: 12px; background: #f1f3f5; border-radius: 6px; font-weight: 500; }
+        .alert-error { background: #ffe3e3; border: 1px solid #ffa8a8; color: #c92a2a; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px; }
+        .alert-error ul { margin: 6px 0 0 20px; padding: 0; }
+        .alert-success { background: #d3f9d8; border: 1px solid #8ce99a; color: #2b8a3e; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px; }
+        .task { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #eee; }
+        .task-meta { font-size: 0.85em; color: #868e96; margin-top: 4px; }
+        .badge { padding: 3px 8px; border-radius: 4px; font-size: 0.8em; color: #fff; font-weight: bold; }
+        .badge-success { background: #40c057; }
+        .badge-danger  { background: #fa5252; }
+        .badge-primary { background: #228be6; }
+        .form-add { display: flex; gap: 8px; margin-bottom: 25px; }
+        .form-add input[type="text"] { flex-grow: 1; padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px; }
+        .form-add input[type="date"] { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        .form-add button { padding: 8px 16px; background: #228be6; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+        .actions button { padding: 4px 8px; margin-left: 4px; cursor: pointer; border-radius: 4px; border: 1px solid #ced4da; }
     </style>
 </head>
 <body>
-    <header>
-        <p>Привіт, <strong><?= htmlspecialchars($_SESSION['user_name'] ?? 'Адміністратор') ?></strong>! <a href="logout.php">[Вийти]</a></p>
-        <h1>Task Manager</h1>
-    </header>
 
-    <main>
-        <form class="add-form" action="index.php" method="POST">
-            <input type="hidden" name="action" value="add">
-            <input type="text" name="title" placeholder="Назва нового завдання..." required>
-            <input type="date" name="deadline">
-            <button type="submit">Додати</button>
-        </form>
+<h1>Менеджер завдань</h1>
+<p>Користувач: <strong><?= htmlspecialchars($_SESSION['user_name'] ?? 'Адміністратор') ?></strong> | <a href="logout.php">Вийти</a></p>
 
-        <div class="stats">
-            Всього: <?= count($tasks) ?> |
-            Виконано: <?= $repo->countCompleted() ?> |
-            Прострочено: <?= $repo->countOverdue() ?>
-        </div>
+<?php if ($feedbackMessage): ?>
+    <div class="alert-success"><?= htmlspecialchars($feedbackMessage) ?></div>
+<?php endif; ?>
 
-        <ul class="task-list">
-            <?php foreach ($tasks as $task): ?>
-                <?php
-                    $status = $task->getStatusLabel();
-                    $statusClass = match ($status) {
-                        'Виконано'    => 'status-done',
-                        'Прострочено' => 'status-overdue',
-                        default       => 'status-progress',
-                    };
-                ?>
-                <li class="task-item">
+<?php if (!empty($formErrors)): ?>
+    <div class="alert-error">
+        <strong>Увага! Виявлено помилки під час виконання операції:</strong>
+        <ul>
+            <?php foreach ($formErrors as $error): ?>
+                <li><?= htmlspecialchars($error) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
+
+<form method="POST" action="index.php" class="form-add">
+    <input type="hidden" name="action" value="add">
+    <input type="text" name="title" placeholder="Що потрібно зробити (мінімум 3 символи)?" value="<?= htmlspecialchars($_POST['title'] ?? '') ?>">
+    <input type="date" name="deadline" value="<?= htmlspecialchars($_POST['deadline'] ?? '') ?>">
+    <button type="submit">Додати</button>
+</form>
+
+<div class="stats">
+    Всього завдань: <?= count($tasks) ?> |
+    Виконано: <?= $repo->countCompleted() ?> |
+    Прострочено: <?= $repo->countOverdue() ?>
+</div>
+
+<div class="tasks-list">
+    <?php if (empty($tasks)): ?>
+        <p>Список завдань порожній.</p>
+    <?php else: ?>
+        <?php foreach ($tasks as $task): ?>
+            <div class="task">
+                <div>
                     <div>
                         <strong><?= htmlspecialchars($task->getTitle()) ?></strong>
                         <?php if ($task->getDeadline()): ?>
-                            <small>(до <?= htmlspecialchars($task->getDeadline()) ?>)</small>
+                            <small>(Дедлайн: <?= htmlspecialchars($task->getDeadline()) ?>)</small>
                         <?php endif; ?>
-                        — <span class="<?= $statusClass ?>"><?= $status ?></span>
                     </div>
-                    <div class="actions">
-                        <?php if (!$task->isCompleted()): ?>
-                            <form action="index.php" method="POST">
-                                <input type="hidden" name="action" value="complete">
-                                <input type="hidden" name="id" value="<?= $task->getId() ?>">
-                                <button type="submit" title="Виконати">✓</button>
-                            </form>
+                    <div class="task-meta">
+                        Створено: <?= htmlspecialchars($task->getCreatedAt()) ?>
+                        <?php if ($task->getUpdatedAt()): ?>
+                            | Оновлено: <?= htmlspecialchars($task->getUpdatedAt()) ?>
                         <?php endif; ?>
-                        <form action="index.php" method="POST">
-                            <input type="hidden" name="action" value="delete">
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <?php
+                    $badgeClass = match ($task->getStatusLabel()) {
+                        'Виконано'    => 'badge-success',
+                        'Прострочено' => 'badge-danger',
+                        default       => 'badge-primary',
+                    };
+                    ?>
+                    <span class="badge <?= $badgeClass ?>"><?= $task->getStatusLabel() ?></span>
+
+                    <?php if (!$task->isCompleted()): ?>
+                        <form method="POST" action="index.php" style="display:inline;">
+                            <input type="hidden" name="action" value="complete">
                             <input type="hidden" name="id" value="<?= $task->getId() ?>">
-                            <button type="submit" title="Видалити">✕</button>
+                            <button type="submit" title="Позначити виконаним">✓</button>
                         </form>
-                    </div>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    </main>
+                    <?php endif; ?>
+
+                    <form method="POST" action="index.php" style="display:inline;">
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="id" value="<?= $task->getId() ?>">
+                        <button type="submit" title="Видалити">✕</button>
+                    </form>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    <?php endif; ?>
+</div>
+
 </body>
 </html>
